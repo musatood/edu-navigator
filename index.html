@@ -1670,10 +1670,29 @@ const NAMES={edus:'تشخيصات المرصد',cqis:'مراجعات الحوك�
 const counts=o=>Object.keys(NAMES).filter(k=>o[k]).map(k=>`${NAMES[k]}: ${o[k]}`).join('، ');
 const greet=u=>{const title=ROLES[u.role]||'';const unit=u.department||u.college||'';
   return `السلام عليكم ورحمة الله وبركاته، مرحباً بكم ${u.label||u.username}`+(title&&title!==u.label?`، ${title}`:'')+(unit&&!(u.label||'').includes(unit)?`، ${unit}`:'')+'. يسعدنا حضوركم، طاب يومكم، وبارك الله في جهودكم.';};
-const brief=r=>{const c=Object.entries(r.colleges);
-  return 'إليكم موجزَ ما وُثِّق في أنظمة البوابة حتى الآن.\n'+(counts(r.totals)||'لا توجد سجلات بعد')+'.'+
-  (c.length?'\nوتفصيلُه بحسب الكليات:\n'+c.map(([n,o])=>`${n}: ${counts(o)}.`).join('\n'):'')+
-  (r.failed.length?'\nتعذر قراءة بيانات: '+r.failed.join('، ')+'.':'');};
+const COLLEGES=[['كلية التربية',/تربيه/],['كلية العلوم الإدارية',/اداري|الاداره$/],['كلية علوم الحاسوب وتقنية المعلومات',/حاسوب|الحاسب|تقنيه المعلومات/],['كلية القانون',/قانون/],['كلية اللغات',/لغات/],['كلية الاقتصاد الإسلامي',/اقتصاد/],['كلية الإعلام',/اعلام/],['الدراسات العليا',/دراسات العليا/]];
+// يدمج تسميات الكلية الواحدة، ويُبقي كل الكليات ولو بلا سجلات
+const tidy=r=>{
+  const list=COLLEGES.map(([name,re])=>({name,re,o:{}})),other={};
+  Object.entries(r.colleges).forEach(([n,o])=>{const c=list.find(c=>c.re.test(norm(n)));const to=c?c.o:other;Object.entries(o).forEach(([k,v])=>to[k]=(to[k]||0)+v);});
+  return {list,other,have:list.filter(c=>counts(c.o)),none:list.filter(c=>!counts(c.o))};};
+const names=a=>a.map(c=>c.name).join('، ');
+const missing=t=>t.none.length?`الكليات التي لا توجد لها سجلات حتى الآن (${t.none.length}): ${names(t.none)}.`:'لكل الكليات سجلات في الأنظمة.';
+const summary=r=>{const t=tidy(r);return `الإجمالي: ${counts(r.totals)||'لا توجد سجلات'}.\n`+
+  (t.have.length?`الكليات التي لها سجلات (${t.have.length}): ${names(t.have)}.\n`:'')+missing(t)+'\nيمكنكم السؤال عن أي كلية لمعرفة تفصيلها.';};
+const brief=r=>{const t=tidy(r);return `تقرير الكليات حتى الآن.\n`+t.list.map((c,i)=>`${i+1}. ${c.name}: ${counts(c.o)||'لا توجد سجلات'}.`).join('\n')+
+  (counts(t.other)?`\nسجلات لم تُحدَّد كليتها: ${counts(t.other)}.`:'')+(r.failed.length?`\nتعذرت قراءة بيانات: ${r.failed.join('، ')}.`:'');};
+const METRICS=[['critical',/حرج/],['survey',/استبيان|استجاب/],['echcs',/صحه|بطاقات/],['cqis',/حوكمه|مراجعات/],['aims',/جوده المناهج|تقييمات/],['edus',/تشخيص|مرصد/],['budget',/خطط/]];
+const isReport=n=>!/موازن|ميزاني|تكلف|نشاط|محتو|اقسام/.test(n)&&(/كليه|كليات|تقرير|ملخص|موقف|انجز|حرج|استجاب/.test(n)||COLLEGES.some(c=>c[1].test(n)&&/وضع|حال|ماذا|كم/.test(n)));
+// الجواب على قدر السؤال
+const report=(n,r)=>{
+  const t=tidy(r),asked=t.list.filter(c=>c.re.test(n));
+  if(asked.length)return asked.map(c=>counts(c.o)?`${c.name}: ${counts(c.o)}.`:`${c.name}: لا توجد لها أي سجلات في الأنظمة حتى الآن.`).join('\n');
+  const m=METRICS.find(m=>m[1].test(n));
+  if(m){const rows=t.list.filter(c=>c.o[m[0]]).map(c=>`${c.name}: ${c.o[m[0]]}.`);if(t.other[m[0]])rows.push(`دون تحديد كلية: ${t.other[m[0]]}.`);
+    return `${NAMES[m[0]]}، الإجمالي: ${r.totals[m[0]]||0}.`+(rows.length?'\n'+rows.join('\n'):'');}
+  if(/بقيه|بيقيه|باقي|لم ترد|لم تظهر|غير موجود|بدون|بلا|لم تدخل|متاخر|اين/.test(n))return missing(t);
+  return brief(r);};
 const norm=s=>s.toLowerCase().replace(/[\u064B-\u065F\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 const money=n=>n==null?'غير محددة التكلفة':n.toLocaleString('en-US')+' جنيه سوداني';
 const sum=a=>a.reduce((t,x)=>t+(x[2]||0),0);
@@ -1840,38 +1859,69 @@ const hello=async token=>{
   try{
     const d=await api('agent_hello',token);
     if(tok()!==token||d.status!=='success')return;
-    box.hidden=false;reply(greet(d.user)+(d.report?'\n'+brief(d.report):''));
+    box.hidden=false;reply(greet(d.user)+(d.report?'\n'+summary(d.report):''));
   }catch(e){}
 };
 const sync=()=>{const now=tok();if(now!==owner){owner=now;log.textContent='';hush();if(now)hello(now);}};
 setInterval(sync,1000);
 const reply=a=>{add(a);speak(a);};
 const UNKNOWN='عذراً، لا تتوافر لديّ إجابة دقيقة عن هذا السؤال. يمكنكم الاستفسار عن أي نظام من أنظمة البوابة.';
+// فهرس نصوص الأنظمة المضمّنة (دون الموازنة وإدارة المستخدمين)
+const KB_NAMES={edus:'مرصد تطوير التعليم',echcs:'بطاقة صحة المقرر',cqis:'نظام الحوكمة',curriculum:'جودة المناهج',cdas:'تصميم وبناء المناهج',cams:'إدارة المناهج والاعتماد',isss:'بنك الاستبيانات',edcpems:'التخطيط والتنفيذ والمتابعة'};
+let kb=null;
+const build=()=>{
+  if(kb)return kb;kb=[];const seen=new Set();
+  Object.entries(KB_NAMES).forEach(([key,name])=>{try{
+    const html=base64ToUtf8String(HUB_SYSTEMS[key]),doc=new DOMParser().parseFromString(html,'text/html'),lines=[];
+    const scripts=[...doc.querySelectorAll('script')].map(s=>s.textContent);
+    doc.querySelectorAll('script,style').forEach(e=>e.remove());
+    doc.body.querySelectorAll('h1,h2,h3,h4,h5,p,li,td,th,label,button,option,summary,div,span').forEach(e=>{if(!e.children.length)lines.push(e.textContent);});
+    scripts.forEach(s=>(s.match(/(['"`])(?:(?!\1)[^\\\n<>{}]){4,300}\1/g)||[]).forEach(x=>lines.push(x.slice(1,-1))));
+    let chunk='';
+    lines.map(l=>l.replace(/\s+/g,' ').trim()).forEach(l=>{
+      if(!/[\u0621-\u064A]{3}/.test(l)||l.includes('${')||/كلمه المرور|password|token/i.test(norm(l))||seen.has(l))return;
+      seen.add(l);chunk+=(chunk?'، ':'')+l;
+      if(chunk.length>350){kb.push({name,text:chunk,n:norm(chunk)});chunk='';}
+    });
+    if(chunk)kb.push({name,text:chunk,n:norm(chunk)});
+  }catch(e){}});
+  return kb;};
+const search=(q,max)=>{
+  const stop=/^(كيف|ماذا|ما|هو|هي|هذا|هذه|عن|في|من|علي|الي|اريد|اشرح|شرح|نظام|البوابه|يتم|لماذا|متي|اين)$/;
+  const words=[...new Set(norm(q).split(/[^a-z0-9\u0621-\u064a]+/).filter(w=>!stop.test(w)).map(w=>w.replace(/^(و|ب|ل)?ال|^لل/,'')).filter(w=>w.length>2))];
+  const all=build(),weight=words.map(w=>Math.log(1+all.length/(1+all.filter(c=>c.n.includes(w)).length)));
+  return all.map(c=>({c,s:words.reduce((t,w,i)=>t+(c.n.includes(w)?weight[i]:0)+(norm(c.name).includes(w)?1:0),0),hit:words.filter(w=>c.n.includes(w)).length}))
+    .filter(x=>x.hit>0).sort((a,b)=>b.s-a.s).slice(0,max).map(x=>x.c);};
+const DETAIL=/كيف|لماذا|متي|اشرح|شرح|خطوات|معاي|معيار|طريقه|يحسب|حساب|شروط|مكونات|ابعاد|اوزان|مقرر|برنامج|برامج|اهداف|رؤيه|رساله|هيكل|مخاطر|مبادر|مؤشر/;
 const askAI=async(q,token)=>{
+  const found=search(q,6),context=found.map(c=>`[${c.name}] ${c.text}`).join('\n').slice(0,5000);
+  const local=found.length?`تعذّرت صياغة الإجابة الآن. موضوع سؤالكم وارد في: ${[...new Set(found.map(c=>c.name))].slice(0,3).join('، ')}.`:null;
   if(/موازن|ميزاني|تكلف/.test(norm(q)))return reply(UNKNOWN);
   try{
-    const res=await fetch(UNIFIED_BACKEND_URL+'?system=budget',{method:'POST',body:JSON.stringify({action:'agent_ask',token,question:q})});
+    const res=await fetch(UNIFIED_BACKEND_URL+'?system=budget',{method:'POST',body:JSON.stringify({action:'agent_ask',token,question:q,context})});
     const d=await res.json();
     if(tok()!==token)return;
     if(d.status==='success')return reply(d.answer);
+    if(local&&d.code!=='auth')return reply(local);
     reply({auth:'انتهت مدة الجلسة. يرجى تسجيل الدخول مرة أخرى.',userlimit:'بلغتم الحد المسموح به من الأسئلة العامة. يرجى المحاولة بعد بضع ساعات.',limit:'خدمة الإجابة الذكية غير متاحة مؤقتاً. يرجى المحاولة لاحقاً.'}[d.code]||UNKNOWN);
-  }catch(e){reply('لم يتم الاتصال بالخادم. يرجى التحقق من الإنترنت، ثم إعادة المحاولة.');}
+  }catch(e){if(local)return reply(local);reply('لم يتم الاتصال بالخادم. يرجى التحقق من الإنترنت، ثم إعادة المحاولة.');}
 };
 const ask=async q=>{
   if(!q.trim())return;sync();add(q,'u');inp.value='';
-  const pub=answer(q,null);
+  const nq=norm(q),t0=tok();
+  if(t0&&DETAIL.test(nq)&&!/موازن|ميزاني|تكلف|نشاط|محتو|اقسام|كليه|كليات|تقرير|ملخص|حرج|استجاب/.test(nq))return askAI(q,t0);
+  const rep=isReport(nq),pub=rep?null:answer(q,null);
   if(pub==='AI'){const t=tok();return t?askAI(q,t):reply(UNKNOWN+' وللأسئلة العامة يرجى تسجيل الدخول.');}
   if(pub)return reply(pub);
   const token=tok();if(!token)return reply('هذه المعلومات متاحة لأعضاء النظام. يرجى تسجيل الدخول، ثم إعادة السؤال.');
   try{
-    const n=norm(q), wantsReport=/تقرير|ملخص|كليه|انجز/.test(n)&&!/موازن|ميزاني|تكلف|نشاط/.test(n);
+    const n=norm(q), wantsReport=rep;
     const d=await api(wantsReport?'agent_hello':'agent_summary',token);
     if(tok()!==token)return;
     if(d.status!=='success')return reply(d.code==='auth'?'انتهت مدة الجلسة. يرجى تسجيل الدخول مرة أخرى.':'لم نتمكن من استرجاع البيانات من الخادم.');
     if(!wantsReport){const a=answer(q,d.items);return a.startsWith('لا تتوافر لديّ')?askAI(q,token):reply(a);}
     if(!d.report)return reply('تقرير الكليات متاح لمدير الجامعة، ومدير النظام، ومدير الجودة.');
-    const one=Object.entries(d.report.colleges).find(([c])=>n.includes(norm(c.replace('كلية ',''))));
-    reply(one?`${one[0]}: ${counts(one[1])}.`:brief(d.report));
+    reply(report(n,d.report));
   }catch(e){reply('لم يتم الاتصال بالخادم. يرجى التحقق من الإنترنت، ثم إعادة المحاولة.');}
 };
 add('مرحباً بكم. يمكنكم كتابة السؤال، أو الضغط على «تحدّث» لطرحه صوتياً.');
