@@ -1850,19 +1850,24 @@ const fill=()=>{const l=voices();sel.hidden=l.length<2;sel.textContent='';l.sort
 if(tts){fill();tts.addEventListener&&tts.addEventListener('voiceschanged',fill);}
 let warned=false;
 const warnVoice=()=>{const v=pick();if(warned||!voices().length||rank(v)>=4)return;warned=true;add('تنبيه: الصوت المتاح في هذا المتصفح محدود الجودة. للحصول على نطق أوضح استخدموا متصفح Edge مع اتصال بالإنترنت.');};
+$('.fab').addEventListener('click',()=>setTimeout(()=>{if(!box.hidden&&tok()&&!greeted)hello(tok());},0));
 $('.fab').addEventListener('click',()=>setTimeout(warnVoice,300));
 sel.onchange=()=>{try{localStorage.setItem('agent_voice',sel.value)}catch(e){}speak('السلام عليكم، هذا هو الصوت المختار.');};
 const tok=()=>{try{return sessionStorage.getItem('hub_token')}catch(e){return null}};
 let owner=tok();
 const api=async(action,token)=>(await fetch(UNIFIED_BACKEND_URL+'?system=budget',{method:'POST',body:JSON.stringify({action,token})})).json();
+let greeted=false;
+const localUser=()=>{try{return JSON.parse(sessionStorage.getItem('hub_user'))||{}}catch(e){return {}}};
 const hello=async token=>{
-  try{
-    const d=await api('agent_hello',token);
-    if(tok()!==token||d.status!=='success')return;
-    box.hidden=false;reply(greet(d.user)+(d.report?'\n'+summary(d.report):''));
-  }catch(e){}
+  greeted=true;
+  let d={};
+  try{d=await api('agent_hello',token);}catch(e){}
+  if(tok()!==token)return;
+  box.hidden=false;
+  const ok=d.status==='success',u=ok?d.user:localUser();
+  reply(greet({...u,label:u.label||u.username||''})+(ok&&d.report?'\n'+summary(d.report):'')+'\nتفضّلوا بسؤالكم.');
 };
-const sync=()=>{const now=tok();if(now!==owner){owner=now;log.textContent='';hush();if(now)hello(now);}};
+const sync=()=>{const now=tok();if(now!==owner){owner=now;log.textContent='';hush();greeted=false;if(now)hello(now);}};
 setInterval(sync,1000);
 const reply=a=>{add(a);speak(a);};
 const UNKNOWN='عذراً، لا تتوافر لديّ إجابة دقيقة عن هذا السؤال. يمكنكم الاستفسار عن أي نظام من أنظمة البوابة.';
@@ -1895,20 +1900,22 @@ const search=(q,max)=>{
 const DETAIL=/كيف|لماذا|متي|اشرح|شرح|خطوات|معاي|معيار|طريقه|يحسب|حساب|شروط|مكونات|ابعاد|اوزان|مقرر|برنامج|برامج|اهداف|رؤيه|رساله|هيكل|مخاطر|مبادر|مؤشر/;
 const askAI=async(q,token)=>{
   const found=search(q,6),context=found.map(c=>`[${c.name}] ${c.text}`).join('\n').slice(0,5000);
-  const local=found.length?`تعذّرت صياغة الإجابة الآن. موضوع سؤالكم وارد في: ${[...new Set(found.map(c=>c.name))].slice(0,3).join('، ')}.`:null;
   if(/موازن|ميزاني|تكلف/.test(norm(q)))return reply(UNKNOWN);
   try{
     const res=await fetch(UNIFIED_BACKEND_URL+'?system=budget',{method:'POST',body:JSON.stringify({action:'agent_ask',token,question:q,context})});
     const d=await res.json();
     if(tok()!==token)return;
     if(d.status==='success')return reply(d.answer);
-    if(local&&d.code!=='auth')return reply(local);
-    reply({auth:'انتهت مدة الجلسة. يرجى تسجيل الدخول مرة أخرى.',userlimit:'بلغتم الحد المسموح به من الأسئلة العامة. يرجى المحاولة بعد بضع ساعات.',limit:'خدمة الإجابة الذكية غير متاحة مؤقتاً. يرجى المحاولة لاحقاً.'}[d.code]||UNKNOWN);
-  }catch(e){if(local)return reply(local);reply('لم يتم الاتصال بالخادم. يرجى التحقق من الإنترنت، ثم إعادة المحاولة.');}
+        reply({auth:'انتهت مدة الجلسة. يرجى تسجيل الدخول مرة أخرى.',userlimit:'بلغتم الحد المسموح به من الأسئلة العامة. يرجى المحاولة بعد بضع ساعات.',limit:'خدمة الإجابة الذكية غير متاحة مؤقتاً. يرجى المحاولة لاحقاً.'}[d.code]||({nokey:'خدمة الإجابة الذكية لم تُفعَّل بعد في الخادم. يلزم إضافة المفتاح OPENROUTER_KEY.',server:'تعذّر الحصول على جواب من خدمة الإجابة الذكية. يرجى المحاولة لاحقاً.'}[d.code]||(String(d.message||'').includes('action')?'خادم المساعد لم يُحدَّث بعد. يلزم نشر إصدار جديد من ملف Code.gs.':UNKNOWN)));
+  }catch(e){reply('لم يتم الاتصال بالخادم. يرجى التحقق من الإنترنت، ثم إعادة المحاولة.');}
 };
 const ask=async q=>{
   if(!q.trim())return;sync();add(q,'u');inp.value='';
-  const nq=norm(q),t0=tok();
+  const nq=norm(q),t0=tok(),plain=nq.replace(/[^\u0621-\u064a ]/g,'').trim();
+  if(t0&&/^(مرحبا|السلام عليكم|اهلا|صباح الخير|مساء الخير)( بك| بكم)?$/.test(plain))return hello(t0);
+  if(/^(شكرا|مشكور|بارك الله)/.test(plain))return reply('العفو، على الرحب والسعة.');
+  if(/^كيف (حالك|الحال)/.test(plain))return reply('بخير والحمد لله. تفضّلوا بسؤالكم.');
+  if(/^انا /.test(plain)&&!/اريد|اسال عن|ابحث|كيف|كم|ماذا|هل/.test(plain))return reply('أهلاً بكم. تفضّلوا بسؤالكم.');
   if(t0&&DETAIL.test(nq)&&!/موازن|ميزاني|تكلف|نشاط|محتو|اقسام|كليه|كليات|تقرير|ملخص|حرج|استجاب/.test(nq))return askAI(q,t0);
   const rep=isReport(nq),pub=rep?null:answer(q,null);
   if(pub==='AI'){const t=tok();return t?askAI(q,t):reply(UNKNOWN+' وللأسئلة العامة يرجى تسجيل الدخول.');}
