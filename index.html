@@ -1650,5 +1650,247 @@
             });
         });
     </script>
+<script>
+(()=>{
+const SYSTEMS=[ // [كلمات البحث, الاسم, الأقسام]
+['edus مرصد','مرصد تطوير التعليم EDUS','متابعة تطوير البرامج والمناهج الأكاديمية وتشخيص الكليات'],
+['echcs بطاقه صحه','بطاقة صحة المقرر ECHCS','البيانات الأساسية للمقرر، وحساب مؤشر صحته، وحفظ البطاقة، وإصدار التقرير. ولا تتطلب دخولاً'],
+['cqis حوكمه','نظام الحوكمة وذكاء جودة المقررات CQIS','مؤشرات AQI لمحتوى المقرر، وDPI للمواد والأداء، وAPI للأداء الطلابي، وCHI لصحة المقرر، وسجل المراجعات والمقارنة الإحصائية والتقارير'],
+['aims جوده المناهج','منظومة جودة المناهج AIMS','الاستمارة الفنية، وتحليل الإنجاز، ومؤشر الجودة، ونشاط الكليات، وإدارة التقارير والتصدير'],
+['cdas تصميم','نظام تصميم وبناء المناهج والبرامج والاعتماد','إنشاء البرامج الجديدة وتصميمها وبناؤها واعتمادها'],
+['cams اعتماد','نظام إدارة المناهج والاعتماد الأكاديمي CAMS','إدارة البرامج والمقررات ومخرجات التعلم ومواءمتها وأدوات التقويم'],
+['isss استبيان استبانه','بنك الاستبيانات المؤسسية ISSS','عشرة استبيانات، وتعبئتها، والتحليل الإحصائي، وإجراءات التحسين'],
+['pems تخطيط متابعه','نظام التخطيط والتنفيذ والمتابعة EDC-PEMS','لوحة القيادة، وجاهزية التخطيط، والهيكل التنظيمي، والأهداف والمبادرات، والجدول الزمني، وسجل المخاطر، والتقارير'],
+['موازنه ميزانيه','نظام موازنة المركز 2027','الأنشطة، ومدخلات التخطيط، ومحرك التكاليف، وحوكمة الخطط، والخبراء، والتخطيط الزمني، ومؤشرات الأداء، والمراجعة والاعتماد، والسيناريوهات، والتقارير'],
+['مستخدمين حسابات','إدارة المستخدمين','إنشاء الحسابات وعرضها وتفعيلها، وهي لمدير النظام'],
+['لوحه معلومات','لوحة معلومات النظام','الحصيلة العامة وملخصات الأنظمة وتوزيع الحسابات وتنزيل التقارير']];
+const about=t=>{const s=SYSTEMS.find(s=>s[0].split(' ').some(k=>t.includes(k)));return s?`${s[1]}: ${s[2]}.`:null;};
+const ROLES={admin:'مدير النظام',dean:'عميد الكلية','dept-head':'رئيس القسم',headOfDept:'رئيس القسم',faculty:'عضو هيئة التدريس',quality:'مدير الجودة',dashboard:'مدير الجامعة',president:'مدير الجامعة'};
+const NAMES={edus:'تشخيصات المرصد',cqis:'مراجعات الحوكمة',echcs:'بطاقات صحة المقرر',critical:'بطاقات حرجة',aims:'تقييمات جودة المناهج',survey:'استجابات الاستبيانات',budget:'خطط موازنة محفوظة',cams:'سجلات مقررات في CAMS'};
+const counts=o=>Object.keys(NAMES).filter(k=>o[k]).map(k=>`${NAMES[k]}: ${o[k]}`).join('، ');
+const greet=u=>{const title=ROLES[u.role]||'';const unit=u.department||u.college||'';
+  return `السلام عليكم ورحمة الله وبركاته، مرحباً بكم ${u.label||u.username}`+(title&&title!==u.label?`، ${title}`:'')+(unit&&!(u.label||'').includes(unit)?`، ${unit}`:'')+'. يسعدنا حضوركم، طاب يومكم، وبارك الله في جهودكم.';};
+const brief=r=>{const c=Object.entries(r.colleges);
+  return 'إليكم موجزَ ما وُثِّق في أنظمة البوابة حتى الآن.\n'+(counts(r.totals)||'لا توجد سجلات بعد')+'.'+
+  (c.length?'\nوتفصيلُه بحسب الكليات:\n'+c.map(([n,o])=>`${n}: ${counts(o)}.`).join('\n'):'')+
+  (r.failed.length?'\nتعذر قراءة بيانات: '+r.failed.join('، ')+'.':'');};
+const norm=s=>s.toLowerCase().replace(/[\u064B-\u065F\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const money=n=>n==null?'غير محددة التكلفة':n.toLocaleString('en-US')+' جنيه سوداني';
+const sum=a=>a.reduce((t,x)=>t+(x[2]||0),0);
+const list=a=>a.map(x=>`${x[0]}. ${x[1]}: ${money(x[2])}`).join('\n');
+const detail=x=>`النشاط ${x[0]}: ${x[1]}.\nالتكلفة التقديرية: ${money(x[2])}.\nالتصنيف: ${x[3]}.\nالجهة: ${x[4]}.\nالفترة: ${x[5]}.\nالمؤشر: ${x[6]}.`;
+function answer(q,ITEMS){
+  const t=norm(q), has=r=>r.test(t);
+  if(has(/بوابه/)&&has(/ما هي|ماهي|ما هو|ماهو|عمل|وظيف|هدف|تعريف|عرف/))return 'البوابة الموحدة هي منصة لمركز تطوير التعليم بجامعة السودان المفتوحة، تجمع أنظمة المركز في مكان واحد بتسجيل دخول موحد. وعملها متابعة تطوير البرامج والمناهج، وضمان جودة المقررات وصحتها، وإدارة الاستبيانات والتخطيط والموازنة.';
+  if(!ITEMS){
+    if(!has(/تكلف|كم|موازن|ميزاني|نشاط|انشط|بند|بنود|تقرير|ملخص|كليه|انجز/)||has(/محتو|اقسام|ما هو|ماهو/)&&about(t)){
+      const s=about(t);if(s)return s;
+      if(has(/انظمه|بوابه|محتو/))return 'أنظمة البوابة:\n'+SYSTEMS.map(s=>s[1]).join('\n');
+      if(has(/مرحبا|السلام|اهلا/))return 'مرحباً بكم. يسرني تعريفكم بأنظمة البوابة، أما البيانات فتتطلب تسجيل الدخول.';
+      return 'AI';
+    }
+    return null;
+  }
+  const total=sum(ITEMS), dev=sum(ITEMS.filter(x=>x[3]==='تطويرية'));
+  const num=t.match(/(?:نشاط|بند|رقم)\s*(\d+)/);
+  if(num){const x=ITEMS.find(i=>i[0]==num[1]);return x?detail(x):'لا يوجد نشاط بهذا الرقم في النسخة المتاحة لي.';}
+  if(has(/اعلي|اكبر|اغلي/))return 'أعلى تكلفة:\n'+detail([...ITEMS].sort((a,b)=>b[2]-a[2])[0]);
+  if(has(/اقل|ادني|اصغر|ارخص/))return 'أقل تكلفة محددة:\n'+detail(ITEMS.filter(x=>x[2]!=null).sort((a,b)=>a[2]-b[2])[0]);
+  if(has(/غير محدد|بدون تكلفه|بلا تكلفه/))return 'أنشطة دون تكلفة:\n'+list(ITEMS.filter(x=>x[2]==null));
+  if(has(/تشغيلي/))return 'الاحتياجات التشغيلية: '+money(total-dev)+'.';
+  if(has(/تطويري/))return 'الاحتياجات التطويرية: '+money(dev)+'.';
+  if(has(/راسمالي/))return 'الاحتياجات الرأسمالية: صفر.';
+  if(has(/دولار|سعر الصرف/))return `بسعر 10,000 جنيه للدولار يعادل الإجمالي نحو ${Math.round(total/10000).toLocaleString('en-US')} دولاراً. التقديرات مبدئية.`;
+  // أفضل تطابق مع الأنشطة
+  const words=t.split(/[^a-z0-9\u0621-\u064a]+/).map(w=>w.replace(/^(و|ب|ل)?ال|^لل/,'')).filter(w=>w.length>2&&!/^(كم|ما|هو|هي|تكلفه|ميزانيه|موازنه|نشاط|نظام|تدريب|مقررات|تعليم|علي|عن|في|من|مركز)$/.test(w));
+  const scored=ITEMS.map(x=>[words.filter(w=>norm(x[1]+' '+x[7]).includes(w)).length,x]).filter(s=>s[0]).sort((a,b)=>b[0]-a[0]);
+  if(has(/تدريب/)&&!scored.length){const a=ITEMS.filter(x=>/التدريب|قدرات/.test(x[1]));return 'أنشطة التدريب:\n'+list(a)+'\nمجموع المحدد منها: '+money(sum(a))+'.';}
+  if(scored.length){const top=scored.filter(s=>s[0]===scored[0][0]).map(s=>s[1]);return top.length===1?detail(top[0]):list(top)+'\nاسأل برقم النشاط للتفاصيل.';}
+  if(has(/اجمالي|مجموع|موازنه|ميزانيه/))return `إجمالي الموازنة التقديرية لمركز تطوير التعليم للعام 2027 هو ${money(total)}، وهي تقديرات مبدئية تخضع لمراجعة الإدارة المالية.`;
+  if(has(/انشطه|بنود|قائمه/))return list(ITEMS);
+  if(has(/انظمه|بوابه/))return 'من أنظمة البوابة: EDUS وECHCS وCQIS وAIMS وCAMS وISSS وEDC-PEMS وموازنة المركز 2027.';
+  if(has(/مرحبا|السلام|اهلا/))return 'مرحباً بكم. يسعدني الإجابة عن أسئلتكم حول موازنة عام 2027 وأنظمة البوابة.';
+  return 'لا تتوافر لديّ إجابة دقيقة. يمكنكم السؤال مثلاً عن إجمالي الموازنة.';
+}
+const words999=n=>{
+  const ones=['','واحد','اثنان','ثلاثة','أربعة','خمسة','ستة','سبعة','ثمانية','تسعة','عشرة','أحد عشر','اثنا عشر','ثلاثة عشر','أربعة عشر','خمسة عشر','ستة عشر','سبعة عشر','ثمانية عشر','تسعة عشر'];
+  const tens=['','','عشرون','ثلاثون','أربعون','خمسون','ستون','سبعون','ثمانون','تسعون'];
+  const hund=['','مئة','مئتان','ثلاثمئة','أربعمئة','خمسمئة','ستمئة','سبعمئة','ثمانمئة','تسعمئة'];
+  const r=n%100, low=r<20?ones[r]:[ones[r%10],tens[Math.floor(r/10)]].filter(Boolean).join(' و');
+  return [hund[Math.floor(n/100)],low].filter(Boolean).join(' و');};
+const tafqit=(n,noun)=>{
+  if(!n)return 'صفر';
+  const scales=[[1e9,'مليار','ملياران','مليارات','ملياراً'],[1e6,'مليون','مليونان','ملايين','مليوناً'],[1e3,'ألف','ألفان','آلاف','ألفاً']];
+  const parts=[];
+  for(const [v,one,two,few,many] of scales){
+    const g=Math.floor(n/v); if(!g)continue; n%=v; const r=g%100;
+    parts.push(g===1?one:g===2?two:words999(g)+' '+(r>=3&&r<=10?few:r>=11&&!(noun&&!n)?many:one));
+  }
+  if(n)parts.push(words999(n));
+  return parts.join(' و');};
+const CODES={'EDC-PEMS':['التخطيط والتنفيذ','نظام التخطيط والمتابعة'],ECHCS:['صحة المقرر','بطاقة صحة المقرر'],CQIS:['الحوكمة','نظام الحوكمة'],EDUS:['مرصد','مرصد تطوير التعليم'],AIMS:['جودة المناهج','منظومة جودة المناهج'],CAMS:['إدارة المناهج','نظام إدارة المناهج'],CDAS:['تصميم وبناء','نظام تصميم المناهج'],ISSS:['الاستبيانات','بنك الاستبيانات']};
+const noCodes=t=>t.replace(/AQI لمحتوى المقرر/g,'جودة محتوى المقرر').replace(/DPI للمواد/g,'جودة المواد').replace(/API للأداء/g,'الأداء').replace(/CHI لصحة/g,'صحة')
+  .replace(/AQI/g,'جودة المحتوى').replace(/DPI/g,'المواد والأداء التدريسي').replace(/API/g,'الأداء الأكاديمي').replace(/CHI/g,'صحة المقرر').replace(/PDF/g,'ملف')
+  .replace(/EDC-PEMS|ECHCS|CQIS|EDUS|AIMS|CAMS|CDAS|ISSS/g,(c,i,s)=>s.slice(Math.max(0,i-70),i).includes(CODES[c][0])?'':CODES[c][1])
+  .replace(/ \/ (?=[.،\n]|$)/g,'').replace(/ +([.،:])/g,'$1').replace(/(نظام|منظومة|بنك) (نظام|منظومة|بنك) /g,'$1 ');
+const SAY=[
+  [/أ\.\s?د\.\s?/g,'الأستاذ الدكتور '],[/(^|\s)د\.\s?/g,'$1الدكتور '],
+  [/السلام عليكم ورحمة الله وبركاته/g,'السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللهِ وَبَرَكَاتُه'],[/مرحباً بكم/g,'مَرْحَباً بِكُمْ'],[/طاب يومكم/g,'طَابَ يَوْمُكُمْ'],[/وبارك الله في جهودكم/g,'وَبَارَكَ اللهُ فِي جُهُودِكُمْ']];
+const VOC={"مرحباً بكم. يمكنكم كتابة السؤال، أو الضغط على «تحدّث» لطرحه صوتياً.": "مَرْحَباً بِكُمْ. يُمْكِنُكُمْ كِتَابَةُ السُّؤَالِ، أَوِ الضَّغْطُ عَلَى زِرِّ تَحَدَّثْ لِطَرْحِهِ صَوْتِيّاً.", "مرحباً بكم. يسرني تعريفكم بأنظمة البوابة، أما البيانات فتتطلب تسجيل الدخول.": "مَرْحَباً بِكُمْ. يَسُرُّنِي تَعْرِيفُكُمْ بِأَنْظِمَةِ الْبَوَّابَةِ، أَمَّا الْبَيَانَاتُ فَتَتَطَلَّبُ تَسْجِيلَ الدُّخُولِ.", "مرحباً بكم. يسعدني الإجابة عن أسئلتكم حول موازنة عام 2027 وأنظمة البوابة.": "مَرْحَباً بِكُمْ. يُسْعِدُنِي الْإِجَابَةُ عَنْ أَسْئِلَتِكُمْ حَوْلَ مُوَازَنَةِ عَامِ أَلْفَيْنِ وَسَبْعَةٍ وَعِشْرِينَ، وَأَنْظِمَةِ الْبَوَّابَةِ.", "هذه المعلومات متاحة لأعضاء النظام. يرجى تسجيل الدخول، ثم إعادة السؤال.": "هَذِهِ الْمَعْلُومَاتُ مُتَاحَةٌ لِأَعْضَاءِ النِّظَامِ. يُرْجَى تَسْجِيلُ الدُّخُولِ، ثُمَّ إِعَادَةُ السُّؤَالِ.", "انتهت مدة الجلسة. يرجى تسجيل الدخول مرة أخرى.": "انْتَهَتْ مُدَّةُ الْجَلْسَةِ. يُرْجَى تَسْجِيلُ الدُّخُولِ مَرَّةً أُخْرَى.", "لم يتم الاتصال بالخادم. يرجى التحقق من الإنترنت، ثم إعادة المحاولة.": "لَمْ يَتِمَّ الِاتِّصَالُ بِالْخَادِمِ. يُرْجَى التَّحَقُّقُ مِنَ الْإِنْتَرْنِتِ، ثُمَّ إِعَادَةُ الْمُحَاوَلَةِ.", "لم نتمكن من استرجاع البيانات من الخادم.": "لَمْ نَتَمَكَّنْ مِنِ اسْتِرْجَاعِ الْبَيَانَاتِ مِنَ الْخَادِمِ.", "بلغتم الحد المسموح به من الأسئلة العامة. يرجى المحاولة بعد بضع ساعات.": "بَلَغْتُمُ الْحَدَّ الْمَسْمُوحَ بِهِ مِنَ الْأَسْئِلَةِ الْعَامَّةِ. يُرْجَى الْمُحَاوَلَةُ بَعْدَ بِضْعِ سَاعَاتٍ.", "خدمة الإجابة الذكية غير متاحة مؤقتاً. يرجى المحاولة لاحقاً.": "خِدْمَةُ الْإِجَابَةِ الذَّكِيَّةِ غَيْرُ مُتَاحَةٍ مُؤَقَّتاً. يُرْجَى الْمُحَاوَلَةُ لَاحِقاً.", "تقرير الكليات متاح لمدير الجامعة، ومدير النظام، ومدير الجودة.": "تَقْرِيرُ الْكُلِّيَّاتِ مُتَاحٌ لِمُدِيرِ الْجَامِعَةِ، وَمُدِيرِ النِّظَامِ، وَمُدِيرِ الْجَوْدَةِ.", "عذراً، لا تتوافر لديّ إجابة دقيقة عن هذا السؤال. يمكنكم الاستفسار عن أي نظام من أنظمة البوابة.": "عُذْراً، لَا تَتَوَافَرُ لَدَيَّ إِجَابَةٌ دَقِيقَةٌ عَنْ هَذَا السُّؤَالِ. يُمْكِنُكُمُ الِاسْتِفْسَارُ عَنْ أَيِّ نِظَامٍ مِنْ أَنْظِمَةِ الْبَوَّابَةِ.", "وللأسئلة العامة يرجى تسجيل الدخول.": "وَلِلْأَسْئِلَةِ الْعَامَّةِ يُرْجَى تَسْجِيلُ الدُّخُولِ."};
+const WORDS={"أنظمة": "أَنْظِمَة", "البوابة": "الْبَوَّابَة", "الموازنة": "الْمُوَازَنَة", "موازنة": "مُوَازَنَة", "المقررات": "الْمُقَرَّرَات", "المقرر": "الْمُقَرَّر", "المناهج": "الْمَنَاهِج", "الحوكمة": "الْحَوْكَمَة", "الجودة": "الْجَوْدَة", "الكليات": "الْكُلِّيَّات", "كلية": "كُلِّيَّة", "التربية": "التَّرْبِيَة", "مدير": "مُدِير", "الاستبيانات": "الِاسْتِبْيَانَات", "التقارير": "التَّقَارِير"};
+const forSpeech=t=>{
+  t=noCodes(t);
+  Object.entries(VOC).flatMap(([k,v])=>{const a=k.split(/(?<=[.؟!])\s+/),b=v.split(/(?<=[.؟!])\s+/);return a.length===b.length?a.map((x,i)=>[x,b[i]]):[[k,v]];}).forEach(([a,b])=>t=t.split(a).join(b));
+  t=t.replace(/(\d{1,3}(?:,\d{3})+)( جنيه)?/g,(m,d,c)=>tafqit(+d.replace(/,/g,''),!!c)+(c||''));
+  SAY.forEach(([a,b])=>t=t.replace(a,b));
+  return t.replace(/[\u0621-\u064A]+/g,(w,i,s)=>/[\u064B-\u0652]/.test(s[i+w.length]||'')?w:(Object.hasOwn(WORDS,w)?WORDS[w]:w));};
+if(typeof document==='undefined'){module.exports=answer;return;}
+function init(){
+const host=document.createElement('div');document.body.appendChild(host);
+const r=host.attachShadow({mode:'open'});
+r.innerHTML=`<style>
+*{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
+.fab{position:fixed;left:16px;bottom:16px;z-index:2147483647;background:#0d4f45;color:#fff;border:2px solid #e3b23c;border-radius:30px;padding:12px 18px;font-size:16px;cursor:pointer}
+.box{position:fixed;left:16px;bottom:80px;z-index:2147483647;width:min(370px,calc(100vw - 32px));height:min(640px,calc(100vh - 100px));background:#fff;color:#17201e;border:1px solid #0d4f45;border-radius:12px;display:flex;flex-direction:column;overflow:hidden}
+.box[hidden]{display:none}
+@media print{.box,.fab{display:none!important}}
+header{background:#0d4f45;color:#fff;padding:12px;display:flex;justify-content:space-between;align-items:center}
+.av{display:flex;justify-content:center;background:linear-gradient(#dbeee8,#fbf0d3);flex:none}
+.av svg{width:128px;height:128px}
+.hl{background:#ffe600;color:#111;border-radius:3px}
+.eyes,.mouth{transform-box:fill-box;transform-origin:center}
+.eyes{animation:blink 4s infinite}
+.box.talk .av svg{animation:nod 1.6s ease-in-out infinite alternate}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+@keyframes nod{from{transform:rotate(-1.5deg)}to{transform:rotate(1.5deg)}}
+.log{flex:1;overflow:auto;padding:10px}
+.m{white-space:pre-line;padding:8px 11px;border-radius:8px;margin:6px 0;line-height:1.7;font-size:14px;background:#eef3f1}
+.u{background:#fbf0d3;margin-right:40px}
+.in{display:flex;gap:6px;padding:8px;border-top:1px solid #ddd}
+input{flex:1;min-width:0;padding:9px;font-size:16px;border:1px solid #aaa;border-radius:6px}
+button{cursor:pointer;border-radius:6px;border:1px solid #0d4f45;background:#fff;color:#0d4f45;padding:6px 10px}
+</style>
+<div class="box" dir="rtl" hidden role="dialog" aria-label="مساعد البوابة">
+<header><b>مساعد البوابة</b><select class="voice" aria-label="اختيار الصوت" style="max-width:190px"></select><button class="stop">إيقاف الصوت</button></header>
+<div class="av"><svg viewBox="0 0 200 200" role="img" aria-label="شخصية المساعد"><defs><radialGradient id="sk" cx=".38" cy=".35" r=".75"><stop offset="0" stop-color="#b97a50"/><stop offset="1" stop-color="#7a4528"/></radialGradient><radialGradient id="wh" cx=".35" cy=".25" r=".9"><stop offset=".3" stop-color="#fff"/><stop offset="1" stop-color="#c3cbd6"/></radialGradient></defs><path d="M28 200C32 158 62 146 100 146s68 12 72 54z" fill="url(#wh)"/><path d="M82 147q18 20 36 0M100 162v38" fill="none" stroke="#9aa5b4" stroke-width="2"/><path d="M66 150q-14 20-12 50h16q-4-30 8-48zM134 150q14 20 12 50h-16q4-30-8-48z" fill="#0d4f45"/><rect x="84" y="126" width="32" height="26" rx="12" fill="#7a4528"/><ellipse cx="55" cy="96" rx="9" ry="13" fill="#8a5232"/><ellipse cx="145" cy="96" rx="9" ry="13" fill="#8a5232"/><ellipse cx="100" cy="92" rx="46" ry="51" fill="url(#sk)"/><g class="eyes"><ellipse cx="81" cy="88" rx="9" ry="7" fill="#fff"/><ellipse cx="119" cy="88" rx="9" ry="7" fill="#fff"/><circle cx="82" cy="89" r="4.5" fill="#241208"/><circle cx="118" cy="89" r="4.5" fill="#241208"/><circle cx="84" cy="87" r="1.5" fill="#fff"/><circle cx="120" cy="87" r="1.5" fill="#fff"/></g><path d="M69 77q12-8 24-1M107 76q12-7 24 1" fill="none" stroke="#2a170c" stroke-width="4" stroke-linecap="round"/><path d="M100 92q-9 17 0 18t9-3" fill="none" stroke="#5f321b" stroke-width="2.5" stroke-linecap="round"/><path d="M56 100q4 46 44 50t44-50q-8 22-22 20-22-14-44 0-14 2-22-20z" fill="#b9bcc2"/><path d="M77 117q11-9 23-4 12-5 23 4-12 3-23 1-11 2-23-1z" fill="#8d9096"/><ellipse class="mouth" cx="100" cy="126" rx="11" ry="2" fill="#4a1410" stroke="#a5604a" stroke-width="2"/><path d="M52 72C42 34 68 10 102 11s58 22 47 61q-22-14-49-14T52 72z" fill="url(#wh)"/><path d="M54 56q40-26 93-4M58 42q36-24 82-6M70 27q28-14 58-3" fill="none" stroke="#aab4c2" stroke-width="3" stroke-linecap="round"/><path d="M146 56q20 14 10 52l-10-4q5-22-5-36z" fill="url(#wh)"/><path d="M70 150q30 30 62 2l24 14-8 34h-22l3-24q-34 22-66-14z" fill="#eadfc6" stroke="#a9906a" stroke-width="1.5"/><path d="M132 177l20-6M130 188h19" stroke="#8a6a45" stroke-width="3" stroke-dasharray="3 3"/></svg></div><details style="padding:6px 10px;font-size:13px;line-height:1.8;background:#fbf0d3"><summary style="cursor:pointer">هل الصوت أو النطق ضعيف؟ اضغط هنا</summary>١. افتح البوابة في متصفح Microsoft Edge مع اتصال بالإنترنت.<br>٢. اختر من قائمة الأصوات أعلاه صوتاً يحمل كلمة Natural.<br>٣. تأكد من رفع مستوى الصوت في جهازك.<br>٤. يمكنك دائماً قراءة الإجابة المكتوبة في هذه النافذة.</details><div class="log" aria-live="polite"></div>
+<div class="in"><input placeholder="اكتب سؤالك" aria-label="سؤالك"><button class="send">إرسال</button><button class="mic">🎤 تحدّث</button></div></div>
+<button class="fab" dir="rtl">🎤 اسأل المساعد</button>`;
+const $=s=>r.querySelector(s), box=$('.box'), log=$('.log'), inp=$('input'), tts=window.speechSynthesis;
+const add=(t,c='')=>{const d=document.createElement('div');d.className='m '+c;d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;};
+const voices=()=>tts?tts.getVoices().filter(v=>v.lang.toLowerCase().startsWith('ar')):[];
+const rank=v=>(/natural|neural/i.test(v.name)?4:0)+(/online|google|enhanced|premium/i.test(v.name)?2:0)+(/ar[-_]SA/i.test(v.lang)?1:0);
+const pick=()=>{const l=voices().sort((a,b)=>rank(b)-rank(a));let n=null;try{n=localStorage.getItem('agent_voice')}catch(e){}return l.find(v=>v.name===n)||l[0];};
+const mouth=$('.mouth');
+const shape=(rx,ry)=>{mouth.setAttribute('rx',rx);mouth.setAttribute('ry',ry);};
+const viseme=c=>/[مب]/.test(c)?[10,1]:/[اأآىةه\u064E]/.test(c)?[11,9]:/[وؤ\u064F]/.test(c)?[6,7]:/[يإئ\u0650]/.test(c)?[14,4]:/[فث]/.test(c)?[11,2.5]:[10,5];
+const bare=w=>w.replace(/[\u064B-\u0652\u0640]/g,'').replace(/[^\u0621-\u064A0-9A-Za-z]/g,'');
+// يربط كل كلمة منطوقة بالكلمة المعروضة المقابلة لها
+const align=(dw,sw)=>{
+  const a=dw.map(bare),b=sw.map(bare),L=Array.from({length:a.length+1},()=>Array(b.length+1).fill(0));
+  for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)L[i][j]=a[i]===b[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+  const map=Array(b.length);let i=0,j=0,gap=[],free=[];
+  const flush=end=>{gap.forEach((s,k)=>map[s]=free.length?free[Math.floor(k*free.length/gap.length)]:Math.max(0,end-1));gap=[];free=[];};
+  while(j<b.length){
+    if(i<a.length&&a[i]===b[j]){flush(i);map[j++]=i++;}
+    else if(i<a.length&&L[i+1][j]>=L[i][j+1])free.push(i++);
+    else gap.push(j++);
+  }
+  while(i<a.length)free.push(i++);flush(a.length);return map;};
+let run=0,timers=[],lit=null;
+const clear=()=>{timers.forEach(clearTimeout);timers=[];};
+const mark=el=>{if(lit)lit.classList.remove('hl');lit=el;if(el){el.classList.add('hl');const r=el.offsetTop-log.offsetTop;if(r<log.scrollTop||r>log.scrollTop+log.clientHeight-30)log.scrollTop=r-40;}};
+const hush=()=>{run++;clear();mark(null);shape(11,2);tts&&tts.cancel();};
+const speak=t=>{
+  if(!tts)return;hush();const id=run,v=pick(),rate=0.92;
+  const d=[...log.querySelectorAll('.m:not(.u)')].reverse().find(d=>d.textContent===t),spans=[];
+  if(d){d.textContent='';t.split(/(\s+)/).forEach(p=>{if(!p.trim())return d.append(p);const s=document.createElement('span');s.textContent=p;d.append(s);spans.push(s);});}
+  const chunks=[];let cur=[],n=0;
+  t.split('\n').forEach(line=>{line.split(/\s+/).filter(Boolean).forEach(w=>{cur.push([w,n++]);if(/[.؟!]$/.test(w)){chunks.push(cur);cur=[];}});if(cur.length){chunks.push(cur);cur=[];}});
+  chunks.forEach(c=>{
+    const text=forSpeech(c.map(x=>x[0]).join(' ')).trim();if(!text)return;
+    const words=[...text.matchAll(/\S+/g)],map=align(c.map(x=>x[0]),words.map(m=>m[0]));
+    const u=new SpeechSynthesisUtterance(text);u.lang=v?v.lang:'ar-SA';if(v)u.voice=v;u.rate=rate;
+    let synced=false,now=-1;
+    const dur=w=>(bare(w).length*75+90)/rate;
+    const show=k=>{ // تظليل الكلمة وتحريك الفم حسب حروفها
+      if(id!==run||k===now)return;now=k;clear();const w=words[k][0];
+      if(c[map[k]])mark(spans[c[map[k]][1]]);
+      const letters=[...w].filter(ch=>/[\u0621-\u064A\u064E-\u0650A-Za-z0-9]/.test(ch)),step=(dur(w)-60)/Math.max(1,letters.length);
+      letters.forEach((ch,i)=>timers.push(setTimeout(()=>shape(...viseme(ch)),i*step)));
+      timers.push(setTimeout(()=>shape(11,2),letters.length*step));
+    };
+    const guess=k=>{if(synced||id!==run||k>=words.length)return;show(k);const w=words[k][0];setTimeout(()=>guess(k+1),dur(w)+(/[.،؛:؟!]$/.test(w)?300:0));};
+    u.onstart=()=>setTimeout(()=>{if(now<0)guess(0);},250); // تقدير زمني إن لم يرسل الصوت مواضع الكلمات
+    u.onboundary=e=>{if(e.name&&e.name!=='word')return;synced=true;let k=0;while(k+1<words.length&&words[k+1].index<=e.charIndex)k++;show(k);};
+    u.onend=u.onerror=()=>{synced=true;if(id===run){clear();mark(null);shape(11,2);}};
+    tts.speak(u);
+  });};
+const sel=$('.voice');
+if(tts)setInterval(()=>box.classList.toggle('talk',tts.speaking),150);
+const fill=()=>{const l=voices();sel.hidden=l.length<2;sel.textContent='';l.sort((a,b)=>rank(b)-rank(a)).forEach(v=>sel.add(new Option(v.name,v.name)));const c=pick();if(c)sel.value=c.name;};
+if(tts){fill();tts.addEventListener&&tts.addEventListener('voiceschanged',fill);}
+let warned=false;
+const warnVoice=()=>{const v=pick();if(warned||!voices().length||rank(v)>=4)return;warned=true;add('تنبيه: الصوت المتاح في هذا المتصفح محدود الجودة. للحصول على نطق أوضح استخدموا متصفح Edge مع اتصال بالإنترنت.');};
+$('.fab').addEventListener('click',()=>setTimeout(warnVoice,300));
+sel.onchange=()=>{try{localStorage.setItem('agent_voice',sel.value)}catch(e){}speak('السلام عليكم، هذا هو الصوت المختار.');};
+const tok=()=>{try{return sessionStorage.getItem('hub_token')}catch(e){return null}};
+let owner=tok();
+const api=async(action,token)=>(await fetch(UNIFIED_BACKEND_URL+'?system=budget',{method:'POST',body:JSON.stringify({action,token})})).json();
+const hello=async token=>{
+  try{
+    const d=await api('agent_hello',token);
+    if(tok()!==token||d.status!=='success')return;
+    box.hidden=false;reply(greet(d.user)+(d.report?'\n'+brief(d.report):''));
+  }catch(e){}
+};
+const sync=()=>{const now=tok();if(now!==owner){owner=now;log.textContent='';hush();if(now)hello(now);}};
+setInterval(sync,1000);
+const reply=a=>{add(a);speak(a);};
+const UNKNOWN='عذراً، لا تتوافر لديّ إجابة دقيقة عن هذا السؤال. يمكنكم الاستفسار عن أي نظام من أنظمة البوابة.';
+const askAI=async(q,token)=>{
+  if(/موازن|ميزاني|تكلف/.test(norm(q)))return reply(UNKNOWN);
+  try{
+    const res=await fetch(UNIFIED_BACKEND_URL+'?system=budget',{method:'POST',body:JSON.stringify({action:'agent_ask',token,question:q})});
+    const d=await res.json();
+    if(tok()!==token)return;
+    if(d.status==='success')return reply(d.answer);
+    reply({auth:'انتهت مدة الجلسة. يرجى تسجيل الدخول مرة أخرى.',userlimit:'بلغتم الحد المسموح به من الأسئلة العامة. يرجى المحاولة بعد بضع ساعات.',limit:'خدمة الإجابة الذكية غير متاحة مؤقتاً. يرجى المحاولة لاحقاً.'}[d.code]||UNKNOWN);
+  }catch(e){reply('لم يتم الاتصال بالخادم. يرجى التحقق من الإنترنت، ثم إعادة المحاولة.');}
+};
+const ask=async q=>{
+  if(!q.trim())return;sync();add(q,'u');inp.value='';
+  const pub=answer(q,null);
+  if(pub==='AI'){const t=tok();return t?askAI(q,t):reply(UNKNOWN+' وللأسئلة العامة يرجى تسجيل الدخول.');}
+  if(pub)return reply(pub);
+  const token=tok();if(!token)return reply('هذه المعلومات متاحة لأعضاء النظام. يرجى تسجيل الدخول، ثم إعادة السؤال.');
+  try{
+    const n=norm(q), wantsReport=/تقرير|ملخص|كليه|انجز/.test(n)&&!/موازن|ميزاني|تكلف|نشاط/.test(n);
+    const d=await api(wantsReport?'agent_hello':'agent_summary',token);
+    if(tok()!==token)return;
+    if(d.status!=='success')return reply(d.code==='auth'?'انتهت مدة الجلسة. يرجى تسجيل الدخول مرة أخرى.':'لم نتمكن من استرجاع البيانات من الخادم.');
+    if(!wantsReport){const a=answer(q,d.items);return a.startsWith('لا تتوافر لديّ')?askAI(q,token):reply(a);}
+    if(!d.report)return reply('تقرير الكليات متاح لمدير الجامعة، ومدير النظام، ومدير الجودة.');
+    const one=Object.entries(d.report.colleges).find(([c])=>n.includes(norm(c.replace('كلية ',''))));
+    reply(one?`${one[0]}: ${counts(one[1])}.`:brief(d.report));
+  }catch(e){reply('لم يتم الاتصال بالخادم. يرجى التحقق من الإنترنت، ثم إعادة المحاولة.');}
+};
+add('مرحباً بكم. يمكنكم كتابة السؤال، أو الضغط على «تحدّث» لطرحه صوتياً.');
+$('.fab').onclick=()=>{box.hidden=!box.hidden;if(box.hidden)hush();};
+$('.send').onclick=()=>ask(inp.value);
+inp.onkeydown=e=>{if(e.key==='Enter')ask(inp.value);};
+$('.stop').onclick=hush;
+$('.mic').onclick=()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR)return add('متصفحك لا يدعم الإدخال الصوتي. استخدم Chrome أو اكتب سؤالك.');
+  hush();const rec=new SR(),b=$('.mic');rec.lang='ar-SA';
+  rec.onresult=e=>ask(e.results[0][0].transcript);
+  rec.onerror=()=>add('تعذر سماعك. اسمح باستخدام الميكروفون ثم أعد المحاولة.');
+  rec.onend=()=>b.textContent='🎤 تحدّث';
+  b.textContent='أستمع...';rec.start();
+};
+}
+document.body?init():addEventListener('DOMContentLoaded',init);
+})();
+</script>
 </body>
 </html>
