@@ -2049,19 +2049,24 @@ $('.fab').onclick=()=>{box.hidden=!box.hidden;if(box.hidden)hush();};
 $('.send').onclick=()=>ask(inp.value);
 inp.onkeydown=e=>{if(e.key==='Enter')ask(inp.value);};
 $('.stop').onclick=()=>{unblock();hush();};
-// ملخص النقاش: الأسئلة وأول سطرين من كل جواب
-const digest=()=>{const out=[];[...log.querySelectorAll('.m.u')].forEach(q=>{
-    const a=q.nextElementSibling,t=q.textContent.trim();
-    if(!a||a.classList.contains('u')||t.length<6||/^(مرحبا|السلام|شكرا|أهلا|اهلا)/.test(t))return;
-    out.push(`• ${t}\n↩ ${a.textContent.split('\n').slice(0,2).join(' ').slice(0,220)}`);});
-  return out.slice(-8);};
+// ملخص النقاش: الأسئلة وأجوبتها كاملة، ومعها تقرير الترحيب إن وُجد
+const digest=()=>{const out=[];let q=null;log.querySelectorAll('.m').forEach(m=>{
+    const t=m.textContent.trim();
+    if(m.classList.contains('u')){q=t;return;}
+    if(q){if(!/^(مرحبا|السلام|شكرا|أهلا|اهلا)/.test(q))out.push(`• ${q}\n↩ ${t}`);q=null;}
+    else if(/الإجمالي:/.test(t))out.push(t);
+  });return out;};
 $('.wa').onclick=async()=>{
   const items=digest();if(!items.length)return add('لا يوجد نقاش لإرساله بعد. اطرحوا أسئلتكم أولاً.');
-  const to=$('.to'),who=to.value,title=to.options[to.selectedIndex].text,u=localUser(),text=`إلى السيد ${title}\nملخص نقاش مع مساعد البوابة\nالمستخدم: ${u.label||u.username||'زائر'}\nالتاريخ: ${new Date().toLocaleString('ar-EG')}\n\n${items.join('\n\n')}`.slice(0,1800);
+  const to=$('.to'),who=to.value,title=to.options[to.selectedIndex].text,u=localUser(),text=`إلى السيد ${title}\nملخص نقاش مع مساعد البوابة\nالمستخدم: ${u.label||u.username||'زائر'}\nالتاريخ: ${new Date().toLocaleString('ar-EG')}\n\n${items.join('\n\n')}`;
+  // الرسالة الطويلة قد يقطعها رابط واتساب: تُنسخ ليلصقها المستخدم
+  const long=encodeURIComponent(text).length>6000;
+  if(long){try{await navigator.clipboard.writeText(text);}catch(e){return add('تعذر نسخ التقرير. اسمحوا بالوصول إلى الحافظة ثم أعيدوا المحاولة.');}}
   const w=window.open('','_blank');let phone='';
   try{if(tok()){const d=await api('agent_phones',tok());if(d.status==='success')phone=d.phones[who]||'';}}catch(e){}
-  const url=`https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+  const url=`https://wa.me/${phone}?text=${encodeURIComponent(long?'':text)}`;
   if(w){w.opener=null;w.location.href=url;}else location.href=url;
+  if(long)return add('التقرير طويل، فنُسخ كاملاً. الصقوه في محادثة '+title+' ثم اضغطوا إرسال.');
   add(phone?`فُتح واتساب برسالة إلى ${title}. راجعوها، ثم اضغطوا زر الإرسال.`:`فُتح واتساب بالملخص. اختاروا ${title} من جهات الاتصال، ثم اضغطوا إرسال.`);
 };
 $('.listen').onclick=()=>{unblock();const m=[...log.querySelectorAll('.m:not(.u)')].pop();if(m)speak(m.textContent);};
