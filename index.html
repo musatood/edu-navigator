@@ -1694,7 +1694,7 @@ const summary=r=>{const t=tidy(r);return `الإجمالي: ${counts(r.totals)||
 const brief=r=>{const t=tidy(r);return `تقرير الكليات حتى الآن.\n`+t.list.map((c,i)=>`${i+1}. ${c.name}: ${counts(c.o)||'لا توجد سجلات'}.`).join('\n')+
   (counts(t.other)?`\nسجلات لم تُحدَّد كليتها: ${counts(t.other)}.`:'')+(r.failed.length?`\nتعذرت قراءة بيانات: ${r.failed.join('، ')}.`:'');};
 const METRICS=[['critical',/حرج/],['survey',/استبيان|استجاب/],['echcs',/صحه|بطاقات/],['cqis',/حوكمه|مراجعات/],['aims',/جوده المناهج|تقييمات/],['edus',/تشخيص|مرصد/],['budget',/خطط/]];
-const isReport=n=>!/موازن|ميزاني|تكلف|نشاط|محتو|اقسام/.test(n)&&(/كليه|كليات|تقرير|ملخص|موقف|انجز|حرج|استجاب/.test(n)||COLLEGES.some(c=>c[1].test(n)&&/وضع|حال|ماذا|كم/.test(n)));
+const isReport=n=>/مقرراتي|مقرري|قسمي/.test(n)||!/موازن|ميزاني|تكلف|نشاط|محتو|اقسام/.test(n)&&(/كليه|كليات|تقرير|ملخص|موقف|انجز|حرج|استجاب/.test(n)||COLLEGES.some(c=>c[1].test(n)&&/وضع|حال|ماذا|كم/.test(n)));
 // تشخيص كلية: ما هو موجود، وما هو ناقص، وما العمل
 const ANALYZE=/مشكل|مشاكل|حلل|تحليل|لماذا|سبب|اسباب|اقترح|مقترح|توصي|عالج|علاج|حلول|نحسن|تحسين|ضعف|قصور|تقييمك|رايك|اولوي/;
 const STEPS=[['edus','تشخيصات المرصد','إدخال بيانات تشخيص الكلية في مرصد تطوير التعليم'],['echcs','بطاقات صحة المقرر','تعبئة بطاقات صحة المقرر، بدءاً بالمقررات ذات الأولوية'],['cqis','مراجعات الحوكمة','إجراء مراجعة الحوكمة للمقررات'],['aims','تقييمات جودة المناهج','تعبئة استمارة تقييم جودة المناهج'],['survey','استجابات الاستبيانات','تنفيذ الاستبيانات وجمع الاستجابات'],['budget','خطط موازنة محفوظة','إعداد خطة موازنة الكلية وحفظها']];
@@ -1719,6 +1719,23 @@ const critique=I=>{
   pts.push('الأثر: المؤشرات تقيس في الغالب الإنجاز، كعدد الدورات والتقارير، دون قيمة مستهدفة أو أثر متوقع على جودة التعليم.');
   pts.push('سعر الصرف: بعض التقديرات مبني على سعر 10,000 جنيه للدولار، دون بيان أثر تغيره.');
   return `ملاحظات قد تضعف إقناع الموازنة:\n`+pts.map((x,i)=>`${i+1}. ${x}`).join('\n')+'\nولتقويتها: أرفقوا لكل نشاط كبير تفصيل تكلفته، وقيمة مستهدفة لمؤشره، وما يترتب على عدم تمويله.';
+};
+// رئيس القسم وعضو هيئة التدريس: مقررات نطاقه
+const courseText=r=>{
+  if(!r.linked)return 'حسابكم غير مربوط بقسم أو برموز مقررات. يرجى مراجعة مدير النظام.';
+  if(!r.courses.length)return `${r.unit}: لا توجد بطاقات صحة مقرر مسجلة. الخطوة الأولى تعبئة بطاقة لكل مقرر.`;
+  const bad=r.courses.filter(c=>c.index==='حرِج');
+  return `${r.unit}: عدد المقررات المسجلة: ${r.courses.length}.\n`+r.courses.map((c,i)=>`${i+1}. ${c.name}${c.code?' ('+c.code+')':''}: ${c.index?'حالة البطاقة: '+c.index:'بلا مؤشر صحة'}${c.chi?'، مؤشر الحوكمة: '+c.chi:'، لم تُسجل له مراجعة حوكمة'}.`).join('\n')+
+    (bad.length?`\nالأولوية: وضع خطة علاج للمقررات الحرجة: ${bad.map(c=>c.name).join('، ')}.`:'');
+};
+// جواب العميد: كليته فقط
+const ownText=(r,n)=>{
+  if(r.courses&&!r.failed.length)return courseText(r);
+  if((r.failed||[]).length)return `تعذرت قراءة بيانات: ${r.failed.join('، ')}، فلا يمكن إعطاء تشخيص موثوق الآن.`;
+  const list=tidy(r).list,own=list.find(c=>c.re.test(norm(r.own)));
+  if(!own)return 'تعذر ربط حسابكم بكلية معتمدة. يرجى مراجعة مدير النظام.';
+  if(list.some(c=>c!==own&&c.re.test(n)))return `المتاح لكم هو بيانات ${own.name} فقط.`;
+  return diagnose(own);
 };
 // الجواب على قدر السؤال
 const report=(n,r)=>{
@@ -1948,7 +1965,7 @@ const hello=async token=>{
   if(tok()!==token||d.code==='auth')return;
   box.hidden=false;
   const ok=d.status==='success',u=(ok&&d.user)||localUser();
-  reply(greet({...u,label:u.label||u.username||''})+(ok&&d.report?'\n'+summary(d.report):'')+'\nتفضّلوا بسؤالكم.');
+  reply(greet({...u,label:u.label||u.username||''})+(ok&&d.report?'\n'+(d.report.own?ownText(d.report,''):summary(d.report)):'')+'\nتفضّلوا بسؤالكم.');
 };
 const sync=()=>{const now=tok();if(now!==owner){owner=now;log.textContent='';hush();greeted=false;if(now)hello(now);}};
 setInterval(sync,1000);
@@ -2005,10 +2022,11 @@ const ask=async q=>{
   if(!money_&&!(topic==='budget'&&!college)&&(ANALYZE.test(nq)||/علل|مقنع/.test(nq))){
     topic='other';
     if(!t0)return reply('التحليل متاح لأعضاء النظام. يرجى تسجيل الدخول، ثم إعادة السؤال.');
-    if(COLLEGES.some(c=>c[1].test(nq))){
+    if((college||/كليه|كليتي|كليتنا/.test(nq))&&!/كيف|اقترح|خطه|علاج|عالج/.test(nq)){
       try{
         const d=await api('agent_hello',t0);if(tok()!==t0)return;
-        if(d.status==='success'&&d.report){
+        if(d.status==='success'&&d.report&&d.report.own)return reply(ownText(d.report,nq));
+        if(d.status==='success'&&d.report&&college){
           if((d.report.failed||[]).length)return reply(`تعذرت قراءة بيانات: ${d.report.failed.join('، ')}، فلا يمكن إعطاء تشخيص موثوق الآن.`);
           return reply(tidy(d.report).list.filter(c=>c.re.test(nq)).map(diagnose).join('\n\n'));
         }
@@ -2041,7 +2059,7 @@ const ask=async q=>{
     if(d.status!=='success')return reply(d.code==='auth'?'انتهت مدة الجلسة. يرجى تسجيل الدخول مرة أخرى.':'لم نتمكن من استرجاع البيانات من الخادم.');
     if(!wantsReport){const a=answer(q,d.items);return a.startsWith('لا تتوافر لديّ')?askAI(q,token):reply(a);}
     if(!d.report)return reply('تقرير الكليات متاح لمدير الجامعة، ومدير النظام، ومدير الجودة.');
-    reply(report(n,d.report));
+    reply(d.report.own?ownText(d.report,n):report(n,d.report));
   }catch(e){reply('لم يتم الاتصال بالخادم. يرجى التحقق من الإنترنت، ثم إعادة المحاولة.');}
 };
 add('مرحباً بكم. يمكنكم كتابة السؤال، أو الضغط على «تحدّث» لطرحه صوتياً.');
