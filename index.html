@@ -1695,6 +1695,19 @@ const brief=r=>{const t=tidy(r);return `تقرير الكليات حتى الآ�
   (counts(t.other)?`\nسجلات لم تُحدَّد كليتها: ${counts(t.other)}.`:'')+(r.failed.length?`\nتعذرت قراءة بيانات: ${r.failed.join('، ')}.`:'');};
 const METRICS=[['critical',/حرج/],['survey',/استبيان|استجاب/],['echcs',/صحه|بطاقات/],['cqis',/حوكمه|مراجعات/],['aims',/جوده المناهج|تقييمات/],['edus',/تشخيص|مرصد/],['budget',/خطط/]];
 const isReport=n=>!/موازن|ميزاني|تكلف|نشاط|محتو|اقسام/.test(n)&&(/كليه|كليات|تقرير|ملخص|موقف|انجز|حرج|استجاب/.test(n)||COLLEGES.some(c=>c[1].test(n)&&/وضع|حال|ماذا|كم/.test(n)));
+// تشخيص كلية: ما هو موجود، وما هو ناقص، وما العمل
+const ANALYZE=/مشكل|مشاكل|حلل|تحليل|لماذا|سبب|اسباب|اقترح|مقترح|توصي|عالج|علاج|حلول|نحسن|تحسين|ضعف|قصور|تقييمك|رايك|اولوي/;
+const STEPS=[['edus','تشخيصات المرصد','إدخال بيانات تشخيص الكلية في مرصد تطوير التعليم'],['echcs','بطاقات صحة المقرر','تعبئة بطاقات صحة المقرر، بدءاً بالمقررات ذات الأولوية'],['cqis','مراجعات الحوكمة','إجراء مراجعة الحوكمة للمقررات'],['aims','تقييمات جودة المناهج','تعبئة استمارة تقييم جودة المناهج'],['survey','استجابات الاستبيانات','تنفيذ الاستبيانات وجمع الاستجابات'],['budget','خطط موازنة محفوظة','إعداد خطة موازنة الكلية وحفظها']];
+const diagnose=c=>{
+  const have=STEPS.filter(x=>c.o[x[0]]),gap=STEPS.filter(x=>!c.o[x[0]]),crit=c.o.critical||0;
+  let t=`تشخيص ${c.name}.\n`;
+  if(!have.length)t+='المشكلة الظاهرة: لا توجد للكلية سجلات في أنظمة المتابعة، فلا يمكن الحكم على جودة برامجها ومقرراتها. وغياب السجلات لا يعني وجود ضعف أكاديمي، بل أن الوضع غير معروف.\n';
+  else t+=`الموجود: ${have.map(x=>`${x[1]}: ${c.o[x[0]]}`).join('، ')}.\n`+(gap.length?`الناقص: ${gap.map(x=>x[1]).join('، ')}.\n`:'سجلت الكلية في كل الأنظمة.\n');
+  if(crit)t+=`تنبيه: عدد البطاقات الحرجة: ${crit}، ومعالجتها أولوية.\n`;
+  const todo=(crit?['مراجعة المقررات ذات البطاقات الحرجة ووضع خطة علاج لكل منها']:[]).concat(gap.map(x=>x[2]));
+  if(todo.length)t+='الخطوات المقترحة:\n'+todo.map((x,i)=>`${i+1}. ${x}.`).join('\n')+'\n';
+  return t+(have.length?'هذا التشخيص مبني على أعداد السجلات، ولا يبيّن جودة محتواها.':'ولمعرفة سبب عدم الإدخال يلزم التواصل مع عمادة الكلية: هل هو في الحسابات، أم التدريب، أم تكليف مسؤول الإدخال؟');
+};
 // الجواب على قدر السؤال
 const report=(n,r)=>{
   const t=tidy(r),asked=t.list.filter(c=>c.re.test(n));
@@ -1976,6 +1989,19 @@ const ask=async q=>{
   if(/^كيف (حالك|الحال)/.test(plain))return reply('بخير والحمد لله. تفضّلوا بسؤالكم.');
   if(/^انا /.test(plain)&&!/اريد|اسال عن|ابحث|كيف|كم|ماذا|هل/.test(plain))return reply('أهلاً بكم. تفضّلوا بسؤالكم.');
   const money_=/موازن|ميزاني|تكلف|(^| )(ال)?(نشاط|بند)/.test(nq);
+  if(!money_&&topic!=='budget'&&ANALYZE.test(nq)){
+    if(!t0)return reply('التحليل متاح لأعضاء النظام. يرجى تسجيل الدخول، ثم إعادة السؤال.');
+    if(COLLEGES.some(c=>c[1].test(nq))){
+      try{
+        const d=await api('agent_hello',t0);if(tok()!==t0)return;
+        if(d.status==='success'&&d.report){
+          if((d.report.failed||[]).length)return reply(`تعذرت قراءة بيانات: ${d.report.failed.join('، ')}، فلا يمكن إعطاء تشخيص موثوق الآن.`);
+          return reply(tidy(d.report).list.filter(c=>c.re.test(nq)).map(diagnose).join('\n\n'));
+        }
+      }catch(e){return reply('لم يتم الاتصال بالخادم. يرجى التحقق من الإنترنت، ثم إعادة المحاولة.');}
+    }
+    return askAI(q,t0);
+  }
   const follow=topic==='budget'&&/اعداد|اعدادها|اعدت|كيف تم|ناقشها|حللها|تفاصيلها|بنودها|اجماليها|اعلاها|اقلها|رايك/.test(nq);
   if(money_||follow){
     topic='budget';
@@ -2017,17 +2043,6 @@ const digest=()=>{const out=[];[...log.querySelectorAll('.m.u')].forEach(q=>{
 $('.wa').onclick=async()=>{
   const items=digest();if(!items.length)return add('لا يوجد نقاش لإرساله بعد. اطرحوا أسئلتكم أولاً.');
   const to=$('.to'),who=to.value,title=to.options[to.selectedIndex].text,u=localUser(),text=`إلى السيد ${title}\nملخص نقاش مع مساعد البوابة\nالمستخدم: ${u.label||u.username||'زائر'}\nالتاريخ: ${new Date().toLocaleString('ar-EG')}\n\n${items.join('\n\n')}`.slice(0,1800);
-  const t0=tok();
-  if(t0){ // الأعضاء: إرسال مباشر من الخادم
-    if(!confirm('إرسال ملخص النقاش إلى '+title+' عبر واتساب الآن؟'))return;
-    const b=$('.wa');b.disabled=true;
-    try{
-      const res=await fetch(UNIFIED_BACKEND_URL+'?system=budget',{method:'POST',body:JSON.stringify({action:'agent_send',token:t0,who,text:items.join('\n\n')})});
-      const d=await res.json();
-      add(d.status==='success'?'أُرسل الملخص إلى '+title+'.':({auth:'انتهت مدة الجلسة. يرجى تسجيل الدخول مرة أخرى.',forbidden:'لا تملك صلاحية الإرسال إلى هذا المستلم.',nonumber:'لم يُضبط رقم هذا المستلم في الخادم.',userlimit:'بلغتم الحد المسموح من الرسائل. يرجى المحاولة بعد بضع ساعات.'}[d.code]||'تعذّر الإرسال. يرجى مراجعة مدير النظام.'));
-    }catch(e){add('لم يصل تأكيد من الخادم. تحققوا من سجل الإرسال قبل إعادة المحاولة.');}
-    b.disabled=false;return;
-  }
   const w=window.open('','_blank');let phone='';
   try{if(tok()){const d=await api('agent_phones',tok());if(d.status==='success')phone=d.phones[who]||'';}}catch(e){}
   const url=`https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
