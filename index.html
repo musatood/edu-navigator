@@ -1728,6 +1728,8 @@ const courseText=r=>{
   return `${r.unit}: عدد المقررات المسجلة: ${r.courses.length}.\n`+r.courses.map((c,i)=>`${i+1}. ${c.name}${c.code?' ('+c.code+')':''}: ${c.index?'حالة البطاقة: '+c.index:'بلا مؤشر صحة'}${c.chi?'، مؤشر الحوكمة: '+c.chi:'، لم تُسجل له مراجعة حوكمة'}.`).join('\n')+
     (bad.length?`\nالأولوية: وضع خطة علاج للمقررات الحرجة: ${bad.map(c=>c.name).join('، ')}.`:'');
 };
+// لماذا لم تصل بيانات العميد أو رئيس القسم أو العضو (v يدل على أن الخادم محدَّث)
+const noData=d=>['dean','headOfDept','faculty'].includes(d.user&&d.user.role)?(d.v>=2?'حسابكم غير مربوط بكلية معتمدة. يرجى مراجعة مدير النظام.':'خادم البوابة لم يُحدَّث بعد، فلا تصل بياناتكم. على مدير النظام نشر النسخة الجديدة من Code.gs.'):'';
 // جواب العميد: كليته فقط
 const ownText=(r,n)=>{
   if(r.courses&&!r.failed.length)return courseText(r);
@@ -1735,6 +1737,7 @@ const ownText=(r,n)=>{
   const list=tidy(r).list,own=list.find(c=>c.re.test(norm(r.own)));
   if(!own)return 'تعذر ربط حسابكم بكلية معتمدة. يرجى مراجعة مدير النظام.';
   if(list.some(c=>c!==own&&c.re.test(n)))return `المتاح لكم هو بيانات ${own.name} فقط.`;
+  if(/خطه/.test(n))return (own.o.budget?`توجد خطة موازنة محفوظة لـ${own.name}، ويمكنكم الاطلاع على تفاصيلها في نظام الموازنة.`:`لا توجد خطة موازنة محفوظة لـ${own.name} لعام 2027.`)+'\n'+diagnose(own);
   return diagnose(own);
 };
 // الجواب على قدر السؤال
@@ -1965,7 +1968,7 @@ const hello=async token=>{
   if(tok()!==token||d.code==='auth')return;
   box.hidden=false;
   const ok=d.status==='success',u=(ok&&d.user)||localUser();
-  reply(greet({...u,label:u.label||u.username||''})+(ok&&d.report?'\n'+(d.report.own?ownText(d.report,''):summary(d.report)):'')+'\nتفضّلوا بسؤالكم.');
+  reply(greet({...u,label:u.label||u.username||''})+(ok&&d.report?'\n'+(d.report.own?ownText(d.report,''):summary(d.report)):ok&&noData(d)?'\n'+noData(d):'')+'\nتفضّلوا بسؤالكم.');
 };
 const sync=()=>{const now=tok();if(now!==owner){owner=now;log.textContent='';hush();greeted=false;if(now)hello(now);}};
 setInterval(sync,1000);
@@ -2058,7 +2061,7 @@ const ask=async q=>{
     if(tok()!==token)return;
     if(d.status!=='success')return reply(d.code==='auth'?'انتهت مدة الجلسة. يرجى تسجيل الدخول مرة أخرى.':'لم نتمكن من استرجاع البيانات من الخادم.');
     if(!wantsReport){const a=answer(q,d.items);return a.startsWith('لا تتوافر لديّ')?askAI(q,token):reply(a);}
-    if(!d.report)return reply('تقرير الكليات متاح لمدير الجامعة، ومدير النظام، ومدير الجودة.');
+    if(!d.report)return reply(noData(d)||'تقرير الكليات متاح لمدير الجامعة، ومدير النظام، ومدير الجودة.');
     reply(d.report.own?ownText(d.report,n):report(n,d.report));
   }catch(e){reply('لم يتم الاتصال بالخادم. يرجى التحقق من الإنترنت، ثم إعادة المحاولة.');}
 };
