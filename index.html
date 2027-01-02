@@ -1665,7 +1665,7 @@ const SYSTEMS=[ // [كلمات البحث, الاسم, الأقسام]
 ['مستخدمين حسابات','إدارة المستخدمين','إنشاء الحسابات وعرضها وتفعيلها، وهي لمدير النظام'],
 ['لوحه معلومات','لوحة معلومات النظام','الحصيلة العامة وملخصات الأنظمة وتوزيع الحسابات وتنزيل التقارير']];
 const about=t=>{const s=SYSTEMS.find(s=>s[0].split(' ').some(k=>t.includes(k)));return s?`${s[1]}: ${s[2]}.`:null;};
-const ROLES={admin:'مدير النظام',dean:'عميد الكلية','dept-head':'رئيس القسم',headOfDept:'رئيس القسم',faculty:'عضو هيئة التدريس',quality:'مدير الجودة',dashboard:'مدير الجامعة',president:'مدير الجامعة'};
+const ROLES={admin:'مدير النظام',dean:'عميد الكلية','dept-head':'رئيس القسم',headOfDept:'رئيس القسم',faculty:'عضو هيئة التدريس',quality:'مدير الجودة',dashboard:'مدير الجامعة',president:'مدير الجامعة',planning:'مدير التخطيط والإحصاء'};
 const NAMES={edus:'تشخيصات المرصد',cqis:'مراجعات الحوكمة',echcs:'بطاقات صحة المقرر',critical:'بطاقات حرجة',aims:'تقييمات جودة المناهج',survey:'استجابات الاستبيانات',budget:'خطط موازنة محفوظة',cams:'سجلات مقررات في CAMS'};
 const counts=o=>Object.keys(NAMES).filter(k=>o[k]).map(k=>`${NAMES[k]}: ${o[k]}`).join('، ');
 // وكيل الموازنة: يناقش ويشرح طريقة الإعداد من بيانات الخادم، دون خدمة خارجية
@@ -1694,7 +1694,7 @@ const summary=r=>{const t=tidy(r);return `الإجمالي: ${counts(r.totals)||
 const brief=r=>{const t=tidy(r);return `تقرير الكليات حتى الآن.\n`+t.list.map((c,i)=>`${i+1}. ${c.name}: ${counts(c.o)||'لا توجد سجلات'}.`).join('\n')+
   (counts(t.other)?`\nسجلات لم تُحدَّد كليتها: ${counts(t.other)}.`:'')+(r.failed.length?`\nتعذرت قراءة بيانات: ${r.failed.join('، ')}.`:'');};
 const METRICS=[['critical',/حرج/],['survey',/استبيان|استجاب/],['echcs',/صحه|بطاقات/],['cqis',/حوكمه|مراجعات/],['aims',/جوده المناهج|تقييمات/],['edus',/تشخيص|مرصد/],['budget',/خطط/]];
-const isReport=n=>/مقرراتي|مقرري|قسمي/.test(n)||!/موازن|ميزاني|تكلف|نشاط|محتو|اقسام/.test(n)&&(/كليه|كليات|تقرير|ملخص|موقف|انجز|حرج|استجاب/.test(n)||COLLEGES.some(c=>c[1].test(n)&&/وضع|حال|ماذا|كم/.test(n)));
+const isReport=n=>/اكتمال|نواقص|موجز|تذكير/.test(n)||/مقرراتي|مقرري|قسمي/.test(n)||!/موازن|ميزاني|تكلف|نشاط|محتو|اقسام/.test(n)&&(/كليه|كليات|تقرير|ملخص|موقف|انجز|حرج|استجاب/.test(n)||COLLEGES.some(c=>c[1].test(n)&&/وضع|حال|ماذا|كم/.test(n)));
 // تشخيص كلية: ما هو موجود، وما هو ناقص، وما العمل
 const ANALYZE=/مشكل|مشاكل|حلل|تحليل|لماذا|سبب|اسباب|اقترح|مقترح|توصي|عالج|علاج|حلول|نحسن|تحسين|ضعف|قصور|تقييمك|رايك|اولوي/;
 const STEPS=[['edus','تشخيصات المرصد','إدخال بيانات تشخيص الكلية في مرصد تطوير التعليم'],['echcs','بطاقات صحة المقرر','تعبئة بطاقات صحة المقرر، بدءاً بالمقررات ذات الأولوية'],['cqis','مراجعات الحوكمة','إجراء مراجعة الحوكمة للمقررات'],['aims','تقييمات جودة المناهج','تعبئة استمارة تقييم جودة المناهج'],['survey','استجابات الاستبيانات','تنفيذ الاستبيانات وجمع الاستجابات'],['budget','خطط موازنة محفوظة','إعداد خطة موازنة الكلية وحفظها']];
@@ -1730,6 +1730,21 @@ const courseText=r=>{
 };
 // لماذا لم تصل بيانات العميد أو رئيس القسم أو العضو (v يدل على أن الخادم محدَّث)
 const noData=d=>['dean','headOfDept','faculty'].includes(d.user&&d.user.role)?(d.v>=2?'حسابكم غير مربوط بكلية معتمدة. يرجى مراجعة مدير النظام.':'خادم البوابة لم يُحدَّث بعد، فلا تصل بياناتكم. على مدير النظام نشر النسخة الجديدة من Code.gs.'):'';
+// مدير التخطيط والإحصاء: موجز اكتمال البيانات (قراءة فقط)
+const gaps=r=>tidy(r).list.map(c=>({name:c.name,o:c.o,miss:STEPS.filter(x=>!c.o[x[0]]).map(x=>x[1])}));
+const planText=r=>{
+  if((r.failed||[]).length)return `تعذرت قراءة بيانات: ${r.failed.join('، ')}، فلا يمكن إعطاء موجز موثوق الآن.`;
+  const L=gaps(r),none=L.filter(c=>c.miss.length===STEPS.length),noPlan=L.filter(c=>!c.o.budget),crit=L.filter(c=>c.o.critical);
+  const use=STEPS.map(x=>[x[1],L.filter(c=>c.o[x[0]]).length]).sort((a,b)=>a[1]-b[1]),low=use.filter(x=>x[1]===use[0][1]);
+  return 'موجز التخطيط والإحصاء.\n'+
+    `كليات أدخلت بيانات: ${L.length-none.length} من ${L.length}.\n`+
+    (none.length?`كليات لم تدخل شيئاً: ${none.map(c=>c.name).join('، ')}.\n`:'')+
+    `أقل الأنظمة استخداماً: ${low.map(x=>x[0]).join('، ')} (عدد الكليات: ${use[0][1]}).\n`+
+    `كليات بلا خطة موازنة محفوظة: ${noPlan.length}.\n`+
+    (crit.length?`البطاقات الحرجة: ${crit.map(c=>`${c.name}: ${c.o.critical}`).join('، ')}.`:'لا توجد بطاقات حرجة مسجلة.')+
+    '\nويمكنكم أن تطلبوا: «مسودة تذكير للعمداء».';
+};
+const reminders=r=>(r.failed||[]).length?planText(r):'مسودة للمراجعة قبل الإرسال:\n'+gaps(r).filter(c=>c.miss.length).map(c=>`\nالسيد عميد ${c.name}، السلام عليكم. نرجو التكرم باستكمال الآتي: ${c.miss.join('، ')}. مع الشكر، إدارة التخطيط والإحصاء.`).join('\n');
 // جواب العميد: كليته فقط
 const ownText=(r,n)=>{
   if(r.courses&&!r.failed.length)return courseText(r);
@@ -1981,8 +1996,8 @@ const hello=async token=>{
   if(tok()!==token||d.code==='auth')return;
   box.hidden=false;
   const ok=d.status==='success',u=(ok&&d.user)||localUser();
-  reply(greet({...u,label:u.label||u.username||''})+(ok&&d.report?'\n'+(d.report.own?ownText(d.report,''):summary(d.report)):ok&&noData(d)?'\n'+noData(d):'')+'\nتفضّلوا بسؤالكم.');
-  if(ok&&d.report)reportViz(d.report);
+  reply(greet({...u,label:u.label||u.username||''})+(ok&&d.report?'\n'+(d.report.own?ownText(d.report,''):d.user.role==='planning'?planText(d.report):summary(d.report)):ok&&noData(d)?'\n'+noData(d):'')+'\nتفضّلوا بسؤالكم.');
+  if(ok&&d.report)(d.user.role==='planning'?planViz:reportViz)(d.report);
 };
 const sync=()=>{const now=tok();if(now!==owner){owner=now;log.textContent='';hush();greeted=false;if(now)hello(now);}};
 setInterval(sync,1000);
@@ -2004,6 +2019,8 @@ const reportViz=r=>{
   if(r.own){const own=list.find(c=>c.re.test(norm(r.own)));if(own)viz('سجلات '+own.name,['النظام','عدد السجلات'],STEPS.map(x=>[x[1],own.o[x[0]]||0]));return;}
   viz('سجلات الكليات',['الكلية','عدد السجلات'],list.map(c=>[c.name,STEPS.reduce((n,x)=>n+(c.o[x[0]]||0),0)]));
 };
+const planViz=r=>{if(!(r.failed||[]).length)viz('اكتمال بيانات الكليات',['الكلية','الأنظمة المكتملة والنواقص'],
+  gaps(r).map(c=>{const n=STEPS.length-c.miss.length;return [c.name,n,`${n} من ${STEPS.length}${c.miss.length?'، ينقص: '+c.miss.join('، '):''}`];}));};
 const budgetViz=I=>viz('تكلفة الأنشطة (جنيه سوداني)',['النشاط','التكلفة'],I.filter(x=>x[2]!=null).sort((a,b)=>b[2]-a[2]).map(x=>[x[1],x[2],x[2].toLocaleString('en-US')]));
 const UNKNOWN='عذراً، لا تتوافر لديّ إجابة دقيقة عن هذا السؤال. يمكنكم الاستفسار عن أي نظام من أنظمة البوابة.';
 // فهرس نصوص الأنظمة المضمّنة (دون الموازنة وإدارة المستخدمين)
@@ -2094,6 +2111,10 @@ const ask=async q=>{
     if(d.status!=='success')return reply(d.code==='auth'?'انتهت مدة الجلسة. يرجى تسجيل الدخول مرة أخرى.':'لم نتمكن من استرجاع البيانات من الخادم.');
     if(!wantsReport){const a=answer(q,d.items);return a.startsWith('لا تتوافر لديّ')?askAI(q,token):reply(a);}
     if(!d.report)return reply(noData(d)||'تقرير الكليات متاح لمدير الجامعة، ومدير النظام، ومدير الجودة.');
+    if(d.user&&d.user.role==='planning'&&!COLLEGES.some(c=>c[1].test(n))){
+      if(/تذكير/.test(n))return reply(reminders(d.report));
+      reply(planText(d.report));planViz(d.report);return;
+    }
     reply(d.report.own?ownText(d.report,n):report(n,d.report));
     reportViz(d.report);
   }catch(e){reply('لم يتم الاتصال بالخادم. يرجى التحقق من الإنترنت، ثم إعادة المحاولة.');}
@@ -2108,7 +2129,7 @@ const digest=()=>{const out=[];let q=null;log.querySelectorAll('.m').forEach(m=>
     const t=m.textContent.trim();
     if(m.classList.contains('u')){q=t;return;}
     if(q){if(!/^(مرحبا|السلام|شكرا|أهلا|اهلا)/.test(q))out.push(`• ${q}\n↩ ${t}`);q=null;}
-    else if(/الإجمالي:/.test(t))out.push(t);
+    else if(/الإجمالي:|موجز التخطيط/.test(t))out.push(t);
   });return out;};
 $('.wa').onclick=async()=>{
   const items=digest();if(!items.length)return add('لا يوجد نقاش لإرساله بعد. اطرحوا أسئلتكم أولاً.');
